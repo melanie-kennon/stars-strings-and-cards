@@ -13,6 +13,7 @@
 # and the Pay button sends buyers to Stripe to pay her.
 
 import os
+import secrets
 import sqlite3
 from io import BytesIO
 
@@ -25,11 +26,18 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import config
 
 app = Flask(__name__)
-app.secret_key = "stars-strings-cards-dev-key-change-this-before-going-live"
+# The key that signs login sessions. It comes from the SECRET_KEY setting
+# on the host, so it is never written in this file. The fallback is only
+# for running it on Melanie's own computer.
+app.secret_key = os.environ.get(
+    "SECRET_KEY", "stars-strings-cards-dev-key-change-this-before-going-live"
+)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(BASE_DIR, "stars_strings_and_cards.db")
 
 BRAND_NAME = config.BRAND_NAME
+ADMIN_EMAIL = "admin@starsstringsandcards.com"
+DEMO_CLIENT_EMAIL = "client@starsstringsandcards.com"
 EXTRA_QUESTION_PRICE = 4
 WORD_DOC_PRICE = 10
 
@@ -195,16 +203,56 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
     """)
+    # The admin password comes from the ADMIN_PASSWORD setting on the host,
+    # so it is never written in this file. Without it, the admin gets a
+    # random password nobody knows. The demo client only exists when demo
+    # logins are turned on for local testing.
+    admin_password = os.environ.get("ADMIN_PASSWORD")
+    if not admin_password and os.environ.get("ALLOW_DEMO_LOGINS") == "1":
+        admin_password = "admin123"
+    if not admin_password:
+        admin_password = secrets.token_urlsafe(32)
     db.execute(
         "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("Melanie Kennon", "admin@starsstringsandcards.com",
-         generate_password_hash("admin123"), "admin"),
+        ("Melanie Kennon", ADMIN_EMAIL,
+         generate_password_hash(admin_password), "admin"),
     )
-    db.execute(
-        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("Demo Client", "client@starsstringsandcards.com",
-         generate_password_hash("client123"), "client"),
-    )
+    if os.environ.get("ALLOW_DEMO_LOGINS") == "1":
+        db.execute(
+            "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+            ("Demo Client", DEMO_CLIENT_EMAIL,
+             generate_password_hash("client123"), "client"),
+        )
+    db.commit()
+    db.close()
+
+
+def ensure_admin_access():
+    """Lock the shop to Melanie only. Runs on every start.
+
+    If ADMIN_PASSWORD is set, the admin account uses that password, even
+    when the database file already exists, so changing the password never
+    needs the orders wiped. The demo client account is removed unless
+    demo logins are turned on for local testing.
+    """
+    if not os.path.exists(get_db_path()):
+        return
+    db = sqlite3.connect(get_db_path())
+    db.row_factory = sqlite3.Row
+    admin_password = os.environ.get("ADMIN_PASSWORD")
+    if admin_password:
+        db.execute(
+            """INSERT INTO users (name, email, password_hash, role)
+               VALUES (?, ?, ?, 'admin')
+               ON CONFLICT(email) DO UPDATE SET
+                   password_hash = excluded.password_hash, role = 'admin'""",
+            ("Melanie Kennon", ADMIN_EMAIL,
+             generate_password_hash(admin_password)),
+        )
+    if os.environ.get("ALLOW_DEMO_LOGINS") != "1":
+        db.execute(
+            "DELETE FROM users WHERE email = ?", (DEMO_CLIENT_EMAIL,)
+        )
     db.commit()
     db.close()
 
@@ -602,9 +650,11 @@ def logout():
 # (where the __main__ block below never runs).
 if not os.path.exists(get_db_path()):
     init_db()
+ensure_admin_access()
 
 
 if __name__ == "__main__":
     if not os.path.exists(get_db_path()):
         init_db()
+    ensure_admin_access()
     app.run(debug=True)

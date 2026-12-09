@@ -41,10 +41,22 @@ Extra:
 3. Then run: python3 app.py
 4. Open http://127.0.0.1:5000 in your browser.
 
-## Logins (demo)
+## Logins
 
-- Admin (Melanie): admin@starsstringsandcards.com / admin123
-- Client: client@starsstringsandcards.com / client123
+Only Melanie can log in as admin:
+
+- Admin: admin@starsstringsandcards.com. The password is set in Render,
+  in the service settings under Environment, as ADMIN_PASSWORD. It is
+  not written anywhere in this repo. Change it there any time and
+  redeploy, and the new password works right away.
+- SECRET_KEY is set in Render the same way. It signs the login sessions,
+  so changing it logs everyone out.
+
+Clients sign up with their own email and password. There is no demo
+login on the live site.
+
+To run it on your own computer with the demo logins for testing, set
+ALLOW_DEMO_LOGINS=1 and ADMIN_PASSWORD=admin123 before you start it.
 
 The admin can see all orders, mark them paid or complete, and download
 a Word document for each order to write the reading in. Reviews start

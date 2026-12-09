@@ -6,6 +6,10 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
+# Demo logins only exist for these tests. The live site has none.
+os.environ["ALLOW_DEMO_LOGINS"] = "1"
+os.environ["ADMIN_PASSWORD"] = "admin123"
+
 from app import app, init_db
 
 
