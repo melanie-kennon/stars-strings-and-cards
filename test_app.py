@@ -187,6 +187,27 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"birth date and birth place", res.data)
 
     def test_pay_page_says_setup_in_progress_when_no_stripe_link(self):
+        import config
+        old_link = config.STRIPE_PAYMENT_LINK
+        config.STRIPE_PAYMENT_LINK = ""
+        try:
+            self.login("client@starsstringsandcards.com", "client123")
+            self.client.post(
+                "/order/tarot-single",
+                data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
+                      "questions_text": "What should I focus on this month?"},
+                follow_redirects=True,
+            )
+            res = self.client.get("/pay/1")
+            self.assertEqual(res.status_code, 200)
+            self.assertIn(b"Payment setup is in progress", res.data)
+            self.assertIn(b"Total: $10", res.data)
+        finally:
+            config.STRIPE_PAYMENT_LINK = old_link
+
+    def test_pay_page_shows_stripe_button_and_exact_total_when_link_set(self):
+        import config
+        self.assertTrue(config.STRIPE_PAYMENT_LINK.startswith("https://buy.stripe.com/"))
         self.login("client@starsstringsandcards.com", "client123")
         self.client.post(
             "/order/tarot-single",
@@ -196,7 +217,9 @@ class VeilBetweenTest(unittest.TestCase):
         )
         res = self.client.get("/pay/1")
         self.assertEqual(res.status_code, 200)
-        self.assertIn(b"Payment setup is in progress", res.data)
+        self.assertIn(b"Pay now through Stripe", res.data)
+        self.assertIn(b"type your exact total", res.data)
+        self.assertIn(config.STRIPE_PAYMENT_LINK.encode(), res.data)
         self.assertIn(b"Total: $10", res.data)
 
     def test_order_requires_login(self):

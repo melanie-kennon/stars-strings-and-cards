@@ -14,7 +14,8 @@
 </div>
 {% if stripe_link %}
 <p>Tap the button to pay safely through Stripe.</p>
-<a class="btn btn-success btn-lg" href="{{ stripe_link }}" target="_blank" rel="noopener">Pay ${{ order.total }} now</a>
+<p>On the Stripe page, type your exact total of <strong>${{ order.total }}</strong> in the amount box. It starts at $5.00, so change it to match your total before you pay.</p>
+<a class="btn btn-success btn-lg" href="{{ stripe_link }}" target="_blank" rel="noopener">Pay now through Stripe</a>
 {% else %}
 <div class="alert alert-warning">
   Payment setup is in progress — your order is saved and Melanie will send you a payment link.

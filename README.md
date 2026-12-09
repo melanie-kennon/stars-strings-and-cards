@@ -51,21 +51,28 @@ a Word document for each order to write the reading in. Reviews start
 empty. Clients can leave a review, and it only shows on the site once
 Melanie approves it.
 
-## How to set up Stripe so you get paid
+## How Stripe payments work
 
 Stripe is free to set up. They take a small cut of each payment, and
 the rest goes to your bank.
 
-1. Go to stripe.com and make a free account in your own name.
-2. In Stripe, make a Payment Link (Products, then Payment Links).
-3. Open config.py in this project.
-4. Paste your Payment Link between the quotes on the line that says
-   STRIPE_PAYMENT_LINK = ""
-5. Save the file and restart the app with python3 app.py.
+The shop is already connected to Stripe. The Payment Link is saved in
+config.py on the line that says STRIPE_PAYMENT_LINK. The Pay button on
+each order sends buyers straight to Stripe to pay you.
 
-Now the Pay button on each order sends buyers straight to Stripe to
-pay you. Until you paste the link in, the pay page says the payment
-setup is in progress and the order is saved.
+The link lets the buyer type in their own amount, because every
+reading costs something different. The amount starts at $5.00, and the
+pay page tells the buyer to change it to their exact order total
+before they pay. The lowest they can pay is $5.00 and the most is
+$200.00.
+
+To change the link later, paste a new Payment Link between the quotes
+on the STRIPE_PAYMENT_LINK line in config.py, save the file, and
+restart the app with python3 app.py.
+
+Money from Stripe goes to the bank account you add in the Stripe
+dashboard, under Payouts. Until you add one, the money sits in your
+Stripe balance.
 
 ## The name
 
