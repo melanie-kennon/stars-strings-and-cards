@@ -511,6 +511,12 @@ def logout():
     return redirect(url_for("home"))
 
 
+# Also seed on import, so the app works when run under gunicorn on a host
+# (where the __main__ block below never runs).
+if not os.path.exists(get_db_path()):
+    init_db()
+
+
 if __name__ == "__main__":
     if not os.path.exists(get_db_path()):
         init_db()
