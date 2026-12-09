@@ -284,6 +284,27 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"You have no orders yet", res.data)
 
+    def test_robots_txt_allows_all_and_points_to_sitemap(self):
+        res = self.client.get("/robots.txt")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"User-agent: *", res.data)
+        self.assertIn(b"Allow: /", res.data)
+        self.assertIn(b"Sitemap: http://localhost/sitemap.xml", res.data)
+
+    def test_sitemap_lists_all_public_pages(self):
+        res = self.client.get("/sitemap.xml")
+        self.assertEqual(res.status_code, 200)
+        for path in (b"http://localhost/</loc>",
+                     b"http://localhost/readings/pendulum</loc>",
+                     b"http://localhost/readings/tarot</loc>",
+                     b"http://localhost/readings/astrology</loc>",
+                     b"http://localhost/reviews</loc>",
+                     b"http://localhost/register</loc>",
+                     b"http://localhost/login</loc>"):
+            self.assertIn(path, res.data)
+        # home + 3 reading kinds + reviews + register + log in
+        self.assertEqual(res.data.count(b"<url>"), 7)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

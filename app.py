@@ -18,7 +18,7 @@ from io import BytesIO
 
 from flask import (
     Flask, g, render_template, request, redirect, url_for,
-    session, flash, send_file, abort,
+    session, flash, send_file, abort, Response,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -261,6 +261,41 @@ def calc_total(package, extra_questions=0, word_doc=False):
 
 
 # -------------------------------------------------------------- routes ----
+@app.route("/robots.txt")
+def robots_txt():
+    # Lets search engines crawl the whole shop, and points them
+    # at the sitemap so they can find every readings page.
+    text = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "\n"
+        f"Sitemap: {request.url_root}sitemap.xml\n"
+    )
+    return Response(text, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    # Every public page: the home page, one page per reading kind,
+    # the reviews page, and the sign-up and log-in pages.
+    paths = ["/", "/reviews", "/register", "/login"]
+    for kind in KINDS:
+        paths.append(f"/readings/{kind}")
+    root = request.url_root.rstrip("/")
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for path in paths:
+        lines.append("  <url>")
+        lines.append(f"    <loc>{root}{path}</loc>")
+        lines.append("    <changefreq>weekly</changefreq>")
+        lines.append("    <priority>0.8</priority>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
+    return Response("\n".join(lines), mimetype="application/xml")
+
+
 @app.route("/")
 def home():
     db = get_db()
