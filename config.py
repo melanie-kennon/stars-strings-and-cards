@@ -1,6 +1,5 @@
 # Stars, Strings & Cards — settings
 # Change the brand name here and it changes everywhere in the app.
-# Change the brand name here and it changes everywhere in the app.
 BRAND_NAME = "Stars, Strings & Cards"
 
 # Stripe payment link. Leave it empty until your Stripe account is set up.
