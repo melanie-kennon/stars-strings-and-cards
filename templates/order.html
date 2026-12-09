@@ -26,6 +26,25 @@
     <label class="form-label">Birth place (town and state)</label>
     <input class="form-control" type="text" name="birth_place" placeholder="Eden, NC" required>
   </div>
+  {% if package.id == 'astro-compat' %}
+  <h2 class="h5 mt-4">The other person</h2>
+  <div class="mb-3">
+    <label class="form-label">Their name</label>
+    <input class="form-control" type="text" name="partner_name" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Their birth date</label>
+    <input class="form-control" type="date" name="partner_birth_date" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Their birth time (if you know it)</label>
+    <input class="form-control" type="time" name="partner_birth_time">
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Their birth place (town and state)</label>
+    <input class="form-control" type="text" name="partner_birth_place" placeholder="Eden, NC" required>
+  </div>
+  {% endif %}
   {% else %}
   <div class="mb-3">
     <label class="form-label">Your question{% if package.questions > 1 %}s{% endif %}</label>

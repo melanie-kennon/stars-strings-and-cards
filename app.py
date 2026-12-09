@@ -83,6 +83,36 @@ PACKAGES = {
         "desc": "The full in-depth birth chart, with a detailed Word document and an image of your chart to keep.",
         "questions": 0, "includes_word": True,
     },
+    "astro-compat": {
+        "id": "astro-compat", "kind": "astrology",
+        "name": "Astrology — Compatibility Chart (Two People)", "price": 50,
+        "desc": "Your chart and their chart, read together — how you get along, where you click, and where you clash.",
+        "questions": 0,
+    },
+    "astro-year": {
+        "id": "astro-year", "kind": "astrology",
+        "name": "Astrology — Year-Ahead Chart (Solar Return)", "price": 45,
+        "desc": "Your chart for your next birthday year — the big themes and the months to watch.",
+        "questions": 0,
+    },
+    "astro-love": {
+        "id": "astro-love", "kind": "astrology",
+        "name": "Astrology — Love & Relationships Chart", "price": 40,
+        "desc": "Your love chart — what you need in love, your patterns, and who you attract.",
+        "questions": 0,
+    },
+    "astro-career": {
+        "id": "astro-career", "kind": "astrology",
+        "name": "Astrology — Career & Life Purpose Chart", "price": 40,
+        "desc": "Your work chart — what you're built for, read from your Midheaven and your chart.",
+        "questions": 0,
+    },
+    "astro-saturn": {
+        "id": "astro-saturn", "kind": "astrology",
+        "name": "Astrology — Saturn Return Chart", "price": 45,
+        "desc": "Your Saturn return — the big turning-point reading for the years around age 29, when life shifts.",
+        "questions": 0,
+    },
 }
 
 KINDS = {
@@ -148,6 +178,10 @@ def init_db():
             birth_date TEXT,
             birth_time TEXT,
             birth_place TEXT,
+            partner_name TEXT,
+            partner_birth_date TEXT,
+            partner_birth_time TEXT,
+            partner_birth_place TEXT,
             status TEXT NOT NULL DEFAULT 'pending',
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
@@ -267,6 +301,10 @@ def order(package_id):
         birth_date = request.form.get("birth_date", "").strip()
         birth_time = request.form.get("birth_time", "").strip()
         birth_place = request.form.get("birth_place", "").strip()
+        partner_name = request.form.get("partner_name", "").strip()
+        partner_birth_date = request.form.get("partner_birth_date", "").strip()
+        partner_birth_time = request.form.get("partner_birth_time", "").strip()
+        partner_birth_place = request.form.get("partner_birth_place", "").strip()
         try:
             extra_questions = int(request.form.get("extra_questions", 0) or 0)
         except ValueError:
@@ -281,6 +319,11 @@ def order(package_id):
         ):
             flash("For an astrology chart I need your birth date and birth place.")
             return redirect(url_for("order", package_id=package_id))
+        if package["id"] == "astro-compat" and not (
+            partner_name and partner_birth_date and partner_birth_place
+        ):
+            flash("For a compatibility chart I also need the other person's name, birth date, and birth place.")
+            return redirect(url_for("order", package_id=package_id))
         if package["kind"] != "astrology" and not questions_text:
             flash("Please write your question or questions.")
             return redirect(url_for("order", package_id=package_id))
@@ -290,12 +333,15 @@ def order(package_id):
             """INSERT INTO orders
                (user_id, package_id, package_name, kind, price,
                 extra_questions, word_doc, total, name, email,
-                questions_text, birth_date, birth_time, birth_place)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                questions_text, birth_date, birth_time, birth_place,
+                partner_name, partner_birth_date, partner_birth_time,
+                partner_birth_place)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (user["id"], package["id"], package["name"], package["kind"],
              package["price"], extra_questions, word_doc, total,
              name, email, questions_text, birth_date, birth_time,
-             birth_place),
+             birth_place, partner_name, partner_birth_date,
+             partner_birth_time, partner_birth_place),
         )
         db.commit()
         return redirect(url_for("pay", order_id=cur.lastrowid))
@@ -422,6 +468,12 @@ def order_document(order_id):
         doc.add_paragraph(f"Birth date: {order['birth_date'] or '-'}")
         doc.add_paragraph(f"Birth time: {order['birth_time'] or '-'}")
         doc.add_paragraph(f"Birth place: {order['birth_place'] or '-'}")
+    if order["partner_name"]:
+        doc.add_heading("The other person", level=2)
+        doc.add_paragraph(f"Name: {order['partner_name']}")
+        doc.add_paragraph(f"Birth date: {order['partner_birth_date'] or '-'}")
+        doc.add_paragraph(f"Birth time: {order['partner_birth_time'] or '-'}")
+        doc.add_paragraph(f"Birth place: {order['partner_birth_place'] or '-'}")
     if order["word_doc"]:
         doc.add_paragraph("Includes a detailed Word document report.")
     doc.add_heading("Your reading", level=2)

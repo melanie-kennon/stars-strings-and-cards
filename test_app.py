@@ -95,6 +95,87 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"Total: $60", res.data)
 
+    def test_five_new_astrology_packages_show_on_home_and_astrology_page(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        for name in (
+            b"Compatibility Chart (Two People)",
+            b"Year-Ahead Chart (Solar Return)",
+            b"Love &amp; Relationships Chart",
+            b"Career &amp; Life Purpose Chart",
+            b"Saturn Return Chart",
+        ):
+            self.assertIn(name, res.data)
+        res = self.client.get("/readings/astrology")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Compatibility Chart (Two People)", res.data)
+        self.assertIn(b"$50", res.data)
+        self.assertIn(b"$40", res.data)
+
+    def test_order_each_new_astrology_package_totals(self):
+        self.login("client@starsstringsandcards.com", "client123")
+        base = {"name": "Demo Client", "email": "client@starsstringsandcards.com",
+                "birth_date": "1990-05-14", "birth_time": "08:30",
+                "birth_place": "Eden, NC"}
+        partner = {"partner_name": "Alex Friend",
+                   "partner_birth_date": "1992-03-02",
+                   "partner_birth_time": "14:00",
+                   "partner_birth_place": "Greensboro, NC"}
+        cases = [
+            ("astro-compat", 50, {**base, **partner}),
+            ("astro-year", 45, dict(base)),
+            ("astro-love", 40, dict(base)),
+            ("astro-career", 40, dict(base)),
+            ("astro-saturn", 45, dict(base)),
+        ]
+        for package_id, price, data in cases:
+            res = self.client.post(f"/order/{package_id}", data=data,
+                                   follow_redirects=True)
+            self.assertEqual(res.status_code, 200, package_id)
+            self.assertIn(f"Total: ${price}".encode(), res.data, package_id)
+
+    def test_order_compat_saves_partner_and_admin_sees_it(self):
+        self.login("client@starsstringsandcards.com", "client123")
+        self.client.post(
+            "/order/astro-compat",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
+                  "birth_date": "1990-05-14", "birth_time": "08:30",
+                  "birth_place": "Eden, NC",
+                  "partner_name": "Alex Friend",
+                  "partner_birth_date": "1992-03-02",
+                  "partner_birth_time": "14:00",
+                  "partner_birth_place": "Greensboro, NC"},
+            follow_redirects=True,
+        )
+        self.login("admin@starsstringsandcards.com", "admin123")
+        res = self.client.get("/admin")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Alex Friend", res.data)
+        self.assertIn(b"1992-03-02", res.data)
+        self.assertIn(b"Greensboro, NC", res.data)
+        res = self.client.get("/admin/order/1/document")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("wordprocessingml", res.content_type)
+        with ZipFile(__import__("io").BytesIO(res.data)) as z:
+            xml = z.read("word/document.xml").decode("utf-8")
+        self.assertIn("Alex Friend", xml)
+        self.assertIn("1992-03-02", xml)
+        self.assertIn("Greensboro, NC", xml)
+
+    def test_order_compat_needs_partner_details(self):
+        self.login("client@starsstringsandcards.com", "client123")
+        res = self.client.post(
+            "/order/astro-compat",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
+                  "birth_date": "1990-05-14", "birth_time": "08:30",
+                  "birth_place": "Eden, NC",
+                  "partner_name": "", "partner_birth_date": "",
+                  "partner_birth_place": ""},
+            follow_redirects=True,
+        )
+        self.assertIn(b"other person", res.data)
+        self.assertIn(b"birth date, and birth place", res.data)
+
     def test_order_astrology_needs_birth_date_and_place(self):
         self.login("client@starsstringsandcards.com", "client123")
         res = self.client.post(

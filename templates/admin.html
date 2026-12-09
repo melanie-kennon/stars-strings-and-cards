@@ -27,6 +27,7 @@
     </tr>
     {% if o.questions_text %}<tr><td></td><td colspan="5"><small><strong>Questions:</strong> {{ o.questions_text }}</small></td></tr>{% endif %}
     {% if o.birth_date %}<tr><td></td><td colspan="5"><small><strong>Born:</strong> {{ o.birth_date }}{% if o.birth_time %} at {{ o.birth_time }}{% endif %} in {{ o.birth_place }}</small></td></tr>{% endif %}
+    {% if o.partner_name %}<tr><td></td><td colspan="5"><small><strong>Other person:</strong> {{ o.partner_name }} — born {{ o.partner_birth_date }}{% if o.partner_birth_time %} at {{ o.partner_birth_time }}{% endif %} in {{ o.partner_birth_place }}</small></td></tr>{% endif %}
     {% endfor %}
   </tbody>
 </table>

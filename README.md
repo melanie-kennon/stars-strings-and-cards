@@ -25,6 +25,11 @@ Tarot:
 Astrology:
 - Natal chart — $35
 - In-depth chart + Word document + chart image — $60
+- Compatibility chart (two people) — $50
+- Year-ahead chart (solar return) — $45
+- Love & relationships chart — $40
+- Career & life purpose chart — $40
+- Saturn return chart — $45
 
 Extra:
 - Detailed Word document report — $10 (add it to any reading)
