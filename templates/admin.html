@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+<h2 class="mt-4">Orders</h2>
+{% if orders %}
+<table class="table">
+  <thead><tr><th>#</th><th>Reading</th><th>Client</th><th>Total</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+    {% for o in orders %}
+    <tr>
+      <td>{{ o.id }}</td>
+      <td>{{ o.package_name }}</td>
+      <td>{{ o.name }}<br><small>{{ o.email }}</small></td>
+      <td>${{ o.total }}</td>
+      <td>{{ o.status }}</td>
+      <td>
+        <form method="post" action="/admin/order/{{ o.id }}/status" class="d-inline">
+          <select name="status" class="form-select form-select-sm d-inline w-auto">
+            <option value="pending" {% if o.status == 'pending' %}selected{% endif %}>Pending</option>
+            <option value="paid" {% if o.status == 'paid' %}selected{% endif %}>Paid</option>
+            <option value="complete" {% if o.status == 'complete' %}selected{% endif %}>Complete</option>
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Set</button>
+        </form>
+        <a class="btn btn-sm btn-outline-secondary" href="/admin/order/{{ o.id }}/document">Word doc</a>
+      </td>
+    </tr>
+    {% if o.questions_text %}<tr><td></td><td colspan="5"><small><strong>Questions:</strong> {{ o.questions_text }}</small></td></tr>{% endif %}
+    {% if o.birth_date %}<tr><td></td><td colspan="5"><small><strong>Born:</strong> {{ o.birth_date }}{% if o.birth_time %} at {{ o.birth_time }}{% endif %} in {{ o.birth_place }}</small></td></tr>{% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No orders yet.</p>
+{% endif %}
+<h2 class="mt-4">Reviews waiting for approval</h2>
+{% if pending_reviews %}
+  {% for r in pending_reviews %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <strong>{{ r.name }}</strong> — {{ r.stars }} stars
+      <p>{{ r.words }}</p>
+      <form method="post" action="/admin/review/{{ r.id }}/approve" class="d-inline">
+        <button class="btn btn-sm btn-success" type="submit">Approve</button>
+      </form>
+      <form method="post" action="/admin/review/{{ r.id }}/reject" class="d-inline">
+        <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<p>No reviews waiting.</p>
+{% endif %}
+<h2 class="mt-4">Approved reviews ({{ approved_reviews|length }})</h2>
+{% if approved_reviews %}
+  {% for r in approved_reviews %}
+  <p><strong>{{ r.name }}</strong> — {{ r.stars }} stars: {{ r.words }}</p>
+  {% endfor %}
+{% else %}
+<p>None yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="p-4 mb-4 rounded" style="background-color:#f3eef8;">
+  <h1>{{ brand }}</h1>
+  <p class="lead">Pendulum yes or no readings, tarot card readings, and in-depth astrology charts — picked by you, read by me, and sent back to you.</p>
+  <p>{{ honest_note }}</p>
+</div>
+
+{% for kind, kind_name in kinds.items() %}
+<h2>{{ kind_name }}</h2>
+<div class="row">
+  {% for p in groups[kind] %}
+  <div class="col-md-4 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">{{ p.name }}</h5>
+        <p class="card-text">{{ p.desc }}</p>
+        <p class="fs-4">${{ p.price }}</p>
+        <a class="btn btn-primary" href="/order/{{ p.id }}">Order this</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+
+<h2 class="mt-4">Extras</h2>
+<div class="card mb-3">
+  <div class="card-body">
+    <h5 class="card-title">Detailed Word document report — $10</h5>
+    <p class="card-text">Add a detailed Word document with your reading to any order. (Already included in the in-depth astrology chart.)</p>
+    <h5 class="card-title">Extra pendulum questions — $4 each</h5>
+    <p class="card-text">Buying a pendulum reading? Add as many extra yes or no questions as you want, $4 each.</p>
+  </div>
+</div>
+
+<h2 class="mt-4">How it works</h2>
+<ol>
+  <li>Pick a reading and tell me what you want to know.</li>
+  <li>Pay through the secure link — your order is saved.</li>
+  <li>I do your reading and send it back to you.</li>
+</ol>
+
+<h2 class="mt-4">What people say</h2>
+{% if reviews %}
+  {% for r in reviews %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <strong>{{ r.name }}</strong> — {{ "★" * r.stars }}{{ "☆" * (5 - r.stars) }}
+      <p class="mb-0">{{ r.words }}</p>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<p>No reviews yet — be the first to leave one after your reading.</p>
+{% endif %}
+<p><a class="btn btn-outline-secondary" href="/reviews">Leave a review</a></p>
+{% endblock %}

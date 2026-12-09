@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ kind_name }}</h1>
+<p>{{ honest_note }}</p>
+{% if kind == 'astrology' %}
+<div class="card mb-3">
+  <div class="card-body">
+    <img src="/static/images/natal-chart-wheel.jpg" alt="Natal chart wheel" class="img-fluid rounded mb-2" onerror="this.style.display='none';document.getElementById('chart-note').style.display='block';">
+    <p id="chart-note" style="display:none;" class="text-muted">Your chart image comes with the in-depth astrology reading.</p>
+    <p class="mb-0">Your birth chart is a map of the sky on the day you were born. I read it in full and send you what it says about you.</p>
+  </div>
+</div>
+{% endif %}
+{% if kind == 'pendulum' %}
+<p>Ask a yes or no question and I answer it with the pendulum. Buy 1, 3, or 5 questions — or add extra questions for $4 each.</p>
+{% endif %}
+{% if kind == 'tarot' %}
+<p>Pick a level: one card for a quick look, three cards for past, present, and future, or the full Celtic Cross spread for the whole picture.</p>
+{% endif %}
+<div class="row">
+  {% for p in packages %}
+  <div class="col-md-4 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">{{ p.name }}</h5>
+        <p class="card-text">{{ p.desc }}</p>
+        <p class="fs-4">${{ p.price }}</p>
+        <a class="btn btn-primary" href="/order/{{ p.id }}">Order this</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<p><a href="/">← Back to all readings</a></p>
+{% endblock %}

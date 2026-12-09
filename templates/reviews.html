@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Reviews</h1>
+<p>Real words from real clients. Nothing here is made up.</p>
+{% if reviews %}
+  {% for r in reviews %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <strong>{{ r.name }}</strong> — {{ "★" * r.stars }}{{ "☆" * (5 - r.stars) }}
+      <p class="mb-0">{{ r.words }}</p>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<p>No reviews yet — be the first to leave one.</p>
+{% endif %}
+<h2 class="mt-4">Leave a review</h2>
+<form method="post">
+  <div class="mb-3">
+    <label class="form-label">Your name</label>
+    <input class="form-control" type="text" name="name" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Stars</label>
+    <select class="form-select" name="stars" required>
+      <option value="">Pick...</option>
+      <option value="5">5 — Loved it</option>
+      <option value="4">4 — Really good</option>
+      <option value="3">3 — Good</option>
+      <option value="2">2 — Okay</option>
+      <option value="1">1 — Not for me</option>
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Your words</label>
+    <textarea class="form-control" name="words" rows="4" required></textarea>
+  </div>
+  <button class="btn btn-primary" type="submit">Send my review</button>
+</form>
+<p class="text-muted mt-2">Reviews show on the site once Melanie approves them.</p>
+{% endblock %}

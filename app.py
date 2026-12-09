@@ -1,0 +1,517 @@
+# The Veil Between — mediumship readings shop
+#
+# Melanie Kennon's own readings business: pendulum yes/no readings,
+# tarot card readings, and in-depth astrology charts, sold in packages
+# at set prices.
+#
+# Readings are spiritual guidance and for entertainment. They are not
+# guaranteed predictions, and nothing here claims 100% accuracy.
+#
+# **Payments:** no real money moves inside this app and there are no
+# card fields anywhere. The payment step is ready for Melanie's own
+# Stripe account: she pastes her Stripe Payment Link into config.py
+# and the Pay button sends buyers to Stripe to pay her.
+
+import os
+import sqlite3
+from io import BytesIO
+
+from flask import (
+    Flask, g, render_template, request, redirect, url_for,
+    session, flash, send_file, abort,
+)
+from werkzeug.security import generate_password_hash, check_password_hash
+
+import config
+
+app = Flask(__name__)
+app.secret_key = "veil-between-dev-key-change-this-before-going-live"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_DB = os.path.join(BASE_DIR, "the_veil_between.db")
+
+BRAND_NAME = config.BRAND_NAME
+EXTRA_QUESTION_PRICE = 4
+WORD_DOC_PRICE = 10
+
+# One place for every package. Prices approved by Melanie.
+PACKAGES = {
+    "pendulum-1": {
+        "id": "pendulum-1", "kind": "pendulum",
+        "name": "Pendulum — 1 Question", "price": 5,
+        "desc": "One yes or no question, answered with the pendulum.",
+        "questions": 1,
+    },
+    "pendulum-3": {
+        "id": "pendulum-3", "kind": "pendulum",
+        "name": "Pendulum — 3 Questions", "price": 12,
+        "desc": "Three yes or no questions, answered with the pendulum.",
+        "questions": 3,
+    },
+    "pendulum-5": {
+        "id": "pendulum-5", "kind": "pendulum",
+        "name": "Pendulum — 5 Questions", "price": 18,
+        "desc": "Five yes or no questions, answered with the pendulum.",
+        "questions": 5,
+    },
+    "tarot-single": {
+        "id": "tarot-single", "kind": "tarot",
+        "name": "Tarot — Single Card", "price": 10,
+        "desc": "One card pulled for your question, with a full write-up of what it means.",
+        "questions": 1,
+    },
+    "tarot-3": {
+        "id": "tarot-3", "kind": "tarot",
+        "name": "Tarot — 3-Card Spread", "price": 25,
+        "desc": "Past, present, and future — three cards with a full write-up.",
+        "questions": 1,
+    },
+    "tarot-full": {
+        "id": "tarot-full", "kind": "tarot",
+        "name": "Tarot — Full Spread (Celtic Cross)", "price": 45,
+        "desc": "The full Celtic Cross spread — ten cards covering your whole question, with a full write-up.",
+        "questions": 1,
+    },
+    "astro-chart": {
+        "id": "astro-chart", "kind": "astrology",
+        "name": "Astrology — Natal Chart", "price": 35,
+        "desc": "Your birth chart, read in full — your sun, moon, and rising signs and what they mean for you.",
+        "questions": 0,
+    },
+    "astro-deep": {
+        "id": "astro-deep", "kind": "astrology",
+        "name": "Astrology — In-Depth Chart + Word Doc + Chart Image", "price": 60,
+        "desc": "The full in-depth birth chart, with a detailed Word document and an image of your chart to keep.",
+        "questions": 0, "includes_word": True,
+    },
+}
+
+KINDS = {
+    "pendulum": "Pendulum Readings",
+    "tarot": "Tarot Readings",
+    "astrology": "Astrology Charts",
+}
+
+HONEST_NOTE = (
+    "Readings are spiritual guidance and for entertainment. "
+    "They are not guaranteed predictions."
+)
+
+
+# ---------------------------------------------------------------- db ----
+def get_db_path():
+    return app.config.get("DATABASE", DEFAULT_DB)
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(get_db_path())
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(error):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    db = sqlite3.connect(get_db_path())
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        DROP TABLE IF EXISTS users;
+        DROP TABLE IF EXISTS orders;
+        DROP TABLE IF EXISTS reviews;
+
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'client'
+        );
+
+        CREATE TABLE orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            package_id TEXT NOT NULL,
+            package_name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            price INTEGER NOT NULL,
+            extra_questions INTEGER NOT NULL DEFAULT 0,
+            word_doc INTEGER NOT NULL DEFAULT 0,
+            total INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            questions_text TEXT,
+            birth_date TEXT,
+            birth_time TEXT,
+            birth_place TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            stars INTEGER NOT NULL,
+            words TEXT NOT NULL,
+            approved INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+    """)
+    db.execute(
+        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+        ("Melanie Kennon", "admin@theveilbetween.com",
+         generate_password_hash("admin123"), "admin"),
+    )
+    db.execute(
+        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+        ("Demo Client", "client@theveilbetween.com",
+         generate_password_hash("client123"), "client"),
+    )
+    db.commit()
+    db.close()
+
+
+# ------------------------------------------------------------- helpers ----
+@app.context_processor
+def inject_brand():
+    return {"brand": BRAND_NAME, "honest_note": HONEST_NOTE}
+
+
+def current_user():
+    if "user_id" not in session:
+        return None
+    db = get_db()
+    return db.execute(
+        "SELECT * FROM users WHERE id = ?", (session["user_id"],)
+    ).fetchone()
+
+
+def login_required(f):
+    from functools import wraps
+
+    @wraps(f)
+    def wrapped(*args, **kwargs):
+        if current_user() is None:
+            flash("Please log in first.")
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_required(f):
+    from functools import wraps
+
+    @wraps(f)
+    def wrapped(*args, **kwargs):
+        user = current_user()
+        if user is None or user["role"] != "admin":
+            flash("Admins only.")
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+
+    return wrapped
+
+
+def calc_total(package, extra_questions=0, word_doc=False):
+    total = package["price"]
+    if package["kind"] == "pendulum":
+        total += extra_questions * EXTRA_QUESTION_PRICE
+    if word_doc and not package.get("includes_word"):
+        total += WORD_DOC_PRICE
+    return total
+
+
+# -------------------------------------------------------------- routes ----
+@app.route("/")
+def home():
+    db = get_db()
+    reviews = db.execute(
+        "SELECT * FROM reviews WHERE approved = 1 ORDER BY id DESC"
+    ).fetchall()
+    groups = {}
+    for kind in KINDS:
+        groups[kind] = [p for p in PACKAGES.values() if p["kind"] == kind]
+    return render_template(
+        "index.html", user=current_user(), groups=groups,
+        kinds=KINDS, reviews=reviews,
+    )
+
+
+@app.route("/readings/<kind>")
+def readings(kind):
+    if kind not in KINDS:
+        abort(404)
+    packages = [p for p in PACKAGES.values() if p["kind"] == kind]
+    return render_template(
+        "readings.html", user=current_user(), kind=kind,
+        kind_name=KINDS[kind], packages=packages,
+    )
+
+
+@app.route("/order/<package_id>", methods=["GET", "POST"])
+@login_required
+def order(package_id):
+    package = PACKAGES.get(package_id)
+    if package is None:
+        abort(404)
+    user = current_user()
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        questions_text = request.form.get("questions_text", "").strip()
+        birth_date = request.form.get("birth_date", "").strip()
+        birth_time = request.form.get("birth_time", "").strip()
+        birth_place = request.form.get("birth_place", "").strip()
+        try:
+            extra_questions = int(request.form.get("extra_questions", 0) or 0)
+        except ValueError:
+            extra_questions = 0
+        extra_questions = max(0, extra_questions)
+        word_doc = 1 if request.form.get("word_doc") == "yes" else 0
+        if not name or not email:
+            flash("Please fill in your name and email.")
+            return redirect(url_for("order", package_id=package_id))
+        if package["kind"] == "astrology" and not (
+            birth_date and birth_place
+        ):
+            flash("For an astrology chart I need your birth date and birth place.")
+            return redirect(url_for("order", package_id=package_id))
+        if package["kind"] != "astrology" and not questions_text:
+            flash("Please write your question or questions.")
+            return redirect(url_for("order", package_id=package_id))
+        total = calc_total(package, extra_questions, bool(word_doc))
+        db = get_db()
+        cur = db.execute(
+            """INSERT INTO orders
+               (user_id, package_id, package_name, kind, price,
+                extra_questions, word_doc, total, name, email,
+                questions_text, birth_date, birth_time, birth_place)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user["id"], package["id"], package["name"], package["kind"],
+             package["price"], extra_questions, word_doc, total,
+             name, email, questions_text, birth_date, birth_time,
+             birth_place),
+        )
+        db.commit()
+        return redirect(url_for("pay", order_id=cur.lastrowid))
+    return render_template(
+        "order.html", user=user, package=package,
+        extra_price=EXTRA_QUESTION_PRICE, word_price=WORD_DOC_PRICE,
+    )
+
+
+@app.route("/pay/<int:order_id>")
+@login_required
+def pay(order_id):
+    db = get_db()
+    order = db.execute(
+        "SELECT * FROM orders WHERE id = ?", (order_id,)
+    ).fetchone()
+    if order is None:
+        abort(404)
+    user = current_user()
+    if user["role"] != "admin" and order["user_id"] != user["id"]:
+        abort(403)
+    return render_template(
+        "pay.html", user=user, order=order,
+        stripe_link=config.STRIPE_PAYMENT_LINK,
+    )
+
+
+@app.route("/my-orders")
+@login_required
+def my_orders():
+    user = current_user()
+    db = get_db()
+    orders = db.execute(
+        "SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC",
+        (user["id"],),
+    ).fetchall()
+    return render_template("my_orders.html", user=user, orders=orders)
+
+
+@app.route("/reviews", methods=["GET", "POST"])
+def reviews():
+    db = get_db()
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        words = request.form.get("words", "").strip()
+        try:
+            stars = int(request.form.get("stars", 0))
+        except ValueError:
+            stars = 0
+        if not name or not words or stars < 1 or stars > 5:
+            flash("Please fill in your name, pick 1 to 5 stars, and write a few words.")
+            return redirect(url_for("reviews"))
+        db.execute(
+            "INSERT INTO reviews (name, stars, words) VALUES (?, ?, ?)",
+            (name, stars, words),
+        )
+        db.commit()
+        flash("Thank you! Your review is saved and will show once Melanie approves it.")
+        return redirect(url_for("reviews"))
+    approved = db.execute(
+        "SELECT * FROM reviews WHERE approved = 1 ORDER BY id DESC"
+    ).fetchall()
+    return render_template(
+        "reviews.html", user=current_user(), reviews=approved,
+    )
+
+
+@app.route("/admin")
+@admin_required
+def admin():
+    db = get_db()
+    orders = db.execute(
+        "SELECT * FROM orders ORDER BY id DESC"
+    ).fetchall()
+    pending_reviews = db.execute(
+        "SELECT * FROM reviews WHERE approved = 0 ORDER BY id DESC"
+    ).fetchall()
+    approved_reviews = db.execute(
+        "SELECT * FROM reviews WHERE approved = 1 ORDER BY id DESC"
+    ).fetchall()
+    return render_template(
+        "admin.html", user=current_user(), orders=orders,
+        pending_reviews=pending_reviews,
+        approved_reviews=approved_reviews,
+    )
+
+
+@app.route("/admin/order/<int:order_id>/status", methods=["POST"])
+@admin_required
+def order_status(order_id):
+    status = request.form.get("status", "")
+    if status not in ("pending", "paid", "complete"):
+        abort(400)
+    db = get_db()
+    db.execute(
+        "UPDATE orders SET status = ? WHERE id = ?", (status, order_id)
+    )
+    db.commit()
+    flash("Order updated.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/order/<int:order_id>/document")
+@admin_required
+def order_document(order_id):
+    from docx import Document
+
+    db = get_db()
+    order = db.execute(
+        "SELECT * FROM orders WHERE id = ?", (order_id,)
+    ).fetchone()
+    if order is None:
+        abort(404)
+    doc = Document()
+    doc.add_heading(f"{BRAND_NAME} — Reading for {order['name']}", level=1)
+    doc.add_paragraph(f"Reading: {order['package_name']}")
+    doc.add_paragraph(f"Price: ${order['total']}")
+    doc.add_paragraph(f"Email: {order['email']}")
+    if order["questions_text"]:
+        doc.add_heading("Their question(s)", level=2)
+        doc.add_paragraph(order["questions_text"])
+    if order["birth_date"] or order["birth_place"]:
+        doc.add_heading("Birth details", level=2)
+        doc.add_paragraph(f"Birth date: {order['birth_date'] or '-'}")
+        doc.add_paragraph(f"Birth time: {order['birth_time'] or '-'}")
+        doc.add_paragraph(f"Birth place: {order['birth_place'] or '-'}")
+    if order["word_doc"]:
+        doc.add_paragraph("Includes a detailed Word document report.")
+    doc.add_heading("Your reading", level=2)
+    doc.add_paragraph("Write the reading here.")
+    doc.add_paragraph("")
+    doc.add_paragraph("")
+    doc.add_paragraph("")
+    doc.add_paragraph(HONEST_NOTE)
+    buf = BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=f"reading-order-{order['id']}.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+@app.route("/admin/review/<int:review_id>/approve", methods=["POST"])
+@admin_required
+def review_approve(review_id):
+    db = get_db()
+    db.execute(
+        "UPDATE reviews SET approved = 1 WHERE id = ?", (review_id,)
+    )
+    db.commit()
+    flash("Review approved — it now shows on the site.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/review/<int:review_id>/reject", methods=["POST"])
+@admin_required
+def review_reject(review_id):
+    db = get_db()
+    db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+    db.commit()
+    flash("Review removed.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        db = get_db()
+        user = db.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"] = user["id"]
+            flash("Logged in.")
+            return redirect(url_for("home"))
+        flash("Wrong email or password.")
+    return render_template("login.html", user=current_user())
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        if not name or not email or not password:
+            flash("Please fill in everything.")
+            return redirect(url_for("register"))
+        db = get_db()
+        try:
+            db.execute(
+                "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                (name, email, generate_password_hash(password)),
+            )
+            db.commit()
+        except sqlite3.IntegrityError:
+            flash("That email is already signed up. Try logging in.")
+            return redirect(url_for("register"))
+        flash("Signed up! Now log in.")
+        return redirect(url_for("login"))
+    return render_template("register.html", user=current_user())
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("Logged out.")
+    return redirect(url_for("home"))
+
+
+if __name__ == "__main__":
+    if not os.path.exists(get_db_path()):
+        init_db()
+    app.run(debug=True)
