@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: the-veil-between
+    name: stars-strings-and-cards
     env: python
     plan: free
     buildCommand: pip install -r requirements.txt

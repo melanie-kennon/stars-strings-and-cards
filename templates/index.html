@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="p-4 mb-4 rounded" style="background-color:#f3eef8;">
+  <img src="{{ url_for('static', filename='images/stars-strings-and-cards-logo.png') }}" alt="Stars, Strings &amp; Cards — a golden pendulum on a string with stars and tarot cards" class="img-fluid mb-3" style="max-width:320px; border-radius:12px;">
   <h1>{{ brand }}</h1>
   <p class="lead">Pendulum yes or no readings, tarot card readings, and in-depth astrology charts — picked by you, read by me, and sent back to you.</p>
   <p>{{ honest_note }}</p>

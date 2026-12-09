@@ -1,4 +1,4 @@
-# The Veil Between — mediumship readings shop
+# Stars, Strings & Cards — readings shop
 #
 # Melanie Kennon's own readings business: pendulum yes/no readings,
 # tarot card readings, and in-depth astrology charts, sold in packages
@@ -25,9 +25,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import config
 
 app = Flask(__name__)
-app.secret_key = "veil-between-dev-key-change-this-before-going-live"
+app.secret_key = "stars-strings-cards-dev-key-change-this-before-going-live"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_DB = os.path.join(BASE_DIR, "the_veil_between.db")
+DEFAULT_DB = os.path.join(BASE_DIR, "stars_strings_and_cards.db")
 
 BRAND_NAME = config.BRAND_NAME
 EXTRA_QUESTION_PRICE = 4

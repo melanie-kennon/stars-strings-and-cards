@@ -1,4 +1,4 @@
-"""Tests for The Veil Between. Run with: python3 test_app.py"""
+"""Tests for Stars, Strings & Cards. Run with: python3 test_app.py"""
 
 import os
 import shutil
@@ -31,7 +31,7 @@ class VeilBetweenTest(unittest.TestCase):
     def test_home_loads_with_packages_and_prices(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn(b"The Veil Between", res.data)
+        self.assertIn(b"Stars, Strings &amp; Cards", res.data)  # & is HTML-escaped in the page
         self.assertIn(b"Pendulum", res.data)
         self.assertIn(b"Tarot", res.data)
         self.assertIn(b"Astrology", res.data)

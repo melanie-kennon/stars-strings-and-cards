@@ -1,4 +1,4 @@
-# The Veil Between
+# Stars, Strings & Cards
 
 My own readings shop. Pendulum yes or no readings, tarot card readings,
 and in-depth astrology charts. Pick a reading, tell me what you want to
@@ -65,6 +65,5 @@ setup is in progress and the order is saved.
 ## The name
 
 The name is in one place: config.py, on the line that says
-BRAND_NAME = "The Veil Between". Change it there and it changes
-everywhere in the app. The other names I liked are "Beyond the
-Pendulum" and "Whispers from Beyond".
+BRAND_NAME = "Stars, Strings & Cards". Change it there and it
+changes everywhere in the app.
