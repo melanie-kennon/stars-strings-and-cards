@@ -163,12 +163,12 @@ def init_db():
     """)
     db.execute(
         "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("Melanie Kennon", "admin@theveilbetween.com",
+        ("Melanie Kennon", "admin@starsstringsandcards.com",
          generate_password_hash("admin123"), "admin"),
     )
     db.execute(
         "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("Demo Client", "client@theveilbetween.com",
+        ("Demo Client", "client@starsstringsandcards.com",
          generate_password_hash("client123"), "client"),
     )
     db.commit()

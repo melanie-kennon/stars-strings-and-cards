@@ -57,10 +57,10 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"No reviews yet", res.data)
 
     def test_order_pendulum_3_with_word_doc_totals_22(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         res = self.client.post(
             "/order/pendulum-3",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "questions_text": "Will I find a new job soon?\nShould I move?\nIs this the right time?",
                   "word_doc": "yes"},
             follow_redirects=True,
@@ -71,10 +71,10 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"Total: $22", res.data)
 
     def test_order_pendulum_1_with_2_extra_questions_totals_13(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         res = self.client.post(
             "/order/pendulum-1",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "questions_text": "Should I take the job?",
                   "extra_questions": "2"},
             follow_redirects=True,
@@ -84,10 +84,10 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"Total: $13", res.data)
 
     def test_order_astro_deep_is_60_no_double_word_doc(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         res = self.client.post(
             "/order/astro-deep",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "birth_date": "1990-05-14", "birth_time": "08:30",
                   "birth_place": "Eden, NC"},
             follow_redirects=True,
@@ -96,20 +96,20 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"Total: $60", res.data)
 
     def test_order_astrology_needs_birth_date_and_place(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         res = self.client.post(
             "/order/astro-chart",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "birth_date": "", "birth_place": ""},
             follow_redirects=True,
         )
         self.assertIn(b"birth date and birth place", res.data)
 
     def test_pay_page_says_setup_in_progress_when_no_stripe_link(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         self.client.post(
             "/order/tarot-single",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "questions_text": "What should I focus on this month?"},
             follow_redirects=True,
         )
@@ -133,7 +133,7 @@ class VeilBetweenTest(unittest.TestCase):
         page = self.client.get("/reviews")
         self.assertNotIn(b"My reading was spot on", page.data)
         # Admin approves it, then it shows.
-        self.login("admin@theveilbetween.com", "admin123")
+        self.login("admin@starsstringsandcards.com", "admin123")
         res = self.client.post("/admin/review/1/approve",
                                follow_redirects=True)
         self.assertEqual(res.status_code, 200)
@@ -141,14 +141,14 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"My reading was spot on", page.data)
 
     def test_admin_marks_order_complete_and_downloads_word_doc(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         self.client.post(
             "/order/tarot-3",
-            data={"name": "Demo Client", "email": "client@theveilbetween.com",
+            data={"name": "Demo Client", "email": "client@starsstringsandcards.com",
                   "questions_text": "What does my year look like?"},
             follow_redirects=True,
         )
-        self.login("admin@theveilbetween.com", "admin123")
+        self.login("admin@starsstringsandcards.com", "admin123")
         res = self.client.post("/admin/order/1/status",
                                data={"status": "complete"},
                                follow_redirects=True)
@@ -163,7 +163,7 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn("What does my year look like?", xml)
 
     def test_client_cannot_open_admin(self):
-        self.login("client@theveilbetween.com", "client123")
+        self.login("client@starsstringsandcards.com", "client123")
         res = self.client.get("/admin", follow_redirects=True)
         self.assertIn(b"Log in", res.data)
 

@@ -38,8 +38,8 @@ Extra:
 
 ## Logins (demo)
 
-- Admin (Melanie): admin@theveilbetween.com / admin123
-- Client: client@theveilbetween.com / client123
+- Admin (Melanie): admin@starsstringsandcards.com / admin123
+- Client: client@starsstringsandcards.com / client123
 
 The admin can see all orders, mark them paid or complete, and download
 a Word document for each order to write the reading in. Reviews start
