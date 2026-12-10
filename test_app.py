@@ -310,6 +310,56 @@ class VeilBetweenTest(unittest.TestCase):
         # home + 3 reading kinds + reviews + register + log in
         self.assertEqual(res.data.count(b"<url>"), 7)
 
+    def test_email_case_insensitive_and_duplicate_blocked(self):
+        self.client.post("/register", data={"name": "Case", "email": "Case@Person.COM", "password": "newpass123"}, follow_redirects=True)
+        res = self.client.post("/register", data={"name": "Case2", "email": "case@person.com", "password": "otherpass"}, follow_redirects=True)
+        self.assertIn(b"already signed up", res.data)
+        res = self.login("CASE@person.com", "newpass123")
+        self.assertIn(b"Hi, Case", res.data)
+
+    def test_bad_email_and_short_password_rejected(self):
+        res = self.client.post("/register", data={"name": "X", "email": "not-an-email", "password": "newpass123"}, follow_redirects=True)
+        self.assertIn(b"real email", res.data)
+        res = self.client.post("/register", data={"name": "X", "email": "x@person.com", "password": "123"}, follow_redirects=True)
+        self.assertIn(b"at least 6", res.data)
+
+    def test_order_ownership_and_admin_only(self):
+        self.login("client@starsstringsandcards.com", "client123")
+        self.client.post("/order/tarot-single", data={"name": "Demo", "email": "client@starsstringsandcards.com", "questions_text": "Q?"}, follow_redirects=True)
+        self.client.post("/register", data={"name": "Other", "email": "other@person.com", "password": "newpass123"})
+        self.login("other@person.com", "newpass123")
+        self.assertEqual(self.client.get("/pay/1").status_code, 403)
+        self.assertNotIn(b"Tarot", self.client.get("/my-orders").data.split(b"My orders")[1])
+        for url in ("/admin/order/1/document",):
+            self.assertIn(b"Log in", self.client.get(url, follow_redirects=True).data)
+        res = self.client.post("/admin/order/1/status", data={"status": "paid"}, follow_redirects=True)
+        self.assertIn(b"Log in", res.data)
+
+    def test_forged_extras_ignored_and_over_200_blocked(self):
+        self.login("client@starsstringsandcards.com", "client123")
+        res = self.client.post("/order/tarot-single", data={"name": "D", "email": "client@starsstringsandcards.com", "questions_text": "Q?", "extra_questions": "9"}, follow_redirects=True)
+        self.assertIn(b"Total: $10", res.data); self.assertNotIn(b"Extra questions:", res.data)
+        res = self.client.post("/order/astro-deep", data={"name": "D", "email": "client@starsstringsandcards.com", "birth_date": "1990-05-14", "birth_place": "Eden, NC", "word_doc": "yes"}, follow_redirects=True)
+        self.assertIn(b"Total: $60", res.data); self.assertNotIn(b"Detailed Word document: $10", res.data)
+        res = self.client.post("/order/pendulum-5", data={"name": "D", "email": "client@starsstringsandcards.com", "questions_text": "Q?", "extra_questions": "100"}, follow_redirects=True)
+        self.assertIn(b"over $200", res.data)
+
+    def test_missing_things_404_and_favicon(self):
+        self.login("admin@starsstringsandcards.com", "admin123")
+        self.assertEqual(self.client.get("/pay/999").status_code, 404)
+        self.assertEqual(self.client.get("/order/nope").status_code, 404)
+        self.assertEqual(self.client.post("/admin/order/999/status", data={"status": "paid"}).status_code, 404)
+        self.assertEqual(self.client.post("/admin/review/999/approve").status_code, 404)
+        self.assertEqual(self.client.get("/admin/order/999/document").status_code, 404)
+        self.assertEqual(self.client.get("/favicon.ico").status_code, 302)
+
+    def test_init_db_never_wipes_data(self):
+        self.client.post("/reviews", data={"name": "Keep", "stars": "5", "words": "Keep me"}, follow_redirects=True)
+        with app.app_context():
+            init_db(); init_db()
+        self.login("admin@starsstringsandcards.com", "admin123")
+        self.assertIn(b"Keep me", self.client.get("/admin").data)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

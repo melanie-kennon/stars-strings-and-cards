@@ -91,3 +91,31 @@ Stripe balance.
 The name is in one place: config.py, on the line that says
 BRAND_NAME = "Stars, Strings & Cards". Change it there and it
 changes everywhere in the app.
+
+## Keeping orders forever (Turso)
+
+On Render's free plan the local database file can be wiped when the
+site restarts, so the live shop should use a Turso database instead.
+The code already does this by itself when two settings are present;
+with them missing it uses the local file, which is what you want on
+your own computer.
+
+One time, in your own accounts (never paste these values into a chat
+or a file in this repo):
+
+1. At turso.tech, create a database named `stars-strings-and-cards`.
+2. On that database, create a token (Read & Write, never expires).
+3. In Render, open the `stars-strings-and-cards` service, then
+   Environment, and add four values:
+   - `TURSO_DATABASE_URL` — the database URL from Turso
+   - `TURSO_AUTH_TOKEN` — the token you just made
+   - `ADMIN_PASSWORD` — your admin password, picked by you
+   - `SECRET_KEY` — a long random key (on your Mac, Terminal:
+     `openssl rand -hex 32`, copy the line it prints)
+4. Save and let Render redeploy. The tables make themselves on the
+   first visit, and accounts, orders, and reviews then stay saved
+   through restarts and redeploys.
+
+Note: Stripe's payment link lets the buyer type their own amount and
+does not tell the shop when they pay, so marking an order paid in
+Admin is still done by hand after checking Stripe.

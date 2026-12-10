@@ -13,8 +13,8 @@
 # and the Pay button sends buyers to Stripe to pay her.
 
 import os
+import re
 import secrets
-import sqlite3
 from io import BytesIO
 
 from flask import (
@@ -24,14 +24,22 @@ from flask import (
 from werkzeug.security import generate_password_hash, check_password_hash
 
 import config
+import db as dbmod
 
 app = Flask(__name__)
 # The key that signs login sessions. It comes from the SECRET_KEY setting
 # on the host, so it is never written in this file. The fallback is only
 # for running it on Melanie's own computer.
-app.secret_key = os.environ.get(
-    "SECRET_KEY", "stars-strings-cards-dev-key-change-this-before-going-live"
-)
+# No known fallback: without SECRET_KEY each process gets a random key,
+# so nobody can forge a login session from reading this repo. (Logins
+# then reset on restart, which is why Render should have SECRET_KEY set.)
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_urlsafe(32)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+# Render serves HTTPS through a proxy; trust its forwarded proto/host so
+# sitemap and robots links come out as https.
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(BASE_DIR, "stars_strings_and_cards.db")
 
@@ -140,10 +148,25 @@ def get_db_path():
     return app.config.get("DATABASE", DEFAULT_DB)
 
 
+_db_ready = False
+
+
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(get_db_path())
-        g.db.row_factory = sqlite3.Row
+        # Turso when TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are set,
+        # otherwise the local SQLite file. See db.py. First use in this
+        # process makes sure the tables exist -- never at import time,
+        # because the Turso client must not be created before gunicorn
+        # forks its workers (it can deadlock in the child).
+        g.db = dbmod.connect(get_db_path())
+        global _db_ready
+        if not _db_ready:
+            _db_ready = True
+            try:
+                init_db()
+            except Exception as exc:  # keep serving; retry next request
+                _db_ready = False
+                print("warning: could not set up the database: %s" % (exc,))
     return g.db
 
 
@@ -155,14 +178,11 @@ def close_db(error):
 
 
 def init_db():
-    db = sqlite3.connect(get_db_path())
-    db.row_factory = sqlite3.Row
+    """Create the tables if they are missing. Never drops anything,
+    so orders, accounts, and reviews survive restarts and redeploys."""
+    db = get_db()
     db.executescript("""
-        DROP TABLE IF EXISTS users;
-        DROP TABLE IF EXISTS orders;
-        DROP TABLE IF EXISTS reviews;
-
-        CREATE TABLE users (
+        CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE,
@@ -170,7 +190,7 @@ def init_db():
             role TEXT NOT NULL DEFAULT 'client'
         );
 
-        CREATE TABLE orders (
+        CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
             package_id TEXT NOT NULL,
@@ -194,7 +214,7 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
-        CREATE TABLE reviews (
+        CREATE TABLE IF NOT EXISTS reviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             stars INTEGER NOT NULL,
@@ -203,43 +223,24 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
     """)
-    # The admin password comes from the ADMIN_PASSWORD setting on the host,
-    # so it is never written in this file. Without it, the admin gets a
-    # random password nobody knows. The demo client only exists when demo
-    # logins are turned on for local testing.
+    ensure_admin_access(db)
+    db.commit()
+
+
+def ensure_admin_access(db=None):
+    """Lock the shop to Melanie only. Runs when the database is set up.
+
+    If ADMIN_PASSWORD is set, the admin account uses that password, even
+    when the database already exists, so changing the password never
+    needs the orders wiped. Without it, a missing admin gets a random
+    password nobody knows. The demo client only exists when demo logins
+    are turned on for local testing.
+    """
+    if db is None:
+        db = get_db()
     admin_password = os.environ.get("ADMIN_PASSWORD")
     if not admin_password and os.environ.get("ALLOW_DEMO_LOGINS") == "1":
         admin_password = "admin123"
-    if not admin_password:
-        admin_password = secrets.token_urlsafe(32)
-    db.execute(
-        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-        ("Melanie Kennon", ADMIN_EMAIL,
-         generate_password_hash(admin_password), "admin"),
-    )
-    if os.environ.get("ALLOW_DEMO_LOGINS") == "1":
-        db.execute(
-            "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-            ("Demo Client", DEMO_CLIENT_EMAIL,
-             generate_password_hash("client123"), "client"),
-        )
-    db.commit()
-    db.close()
-
-
-def ensure_admin_access():
-    """Lock the shop to Melanie only. Runs on every start.
-
-    If ADMIN_PASSWORD is set, the admin account uses that password, even
-    when the database file already exists, so changing the password never
-    needs the orders wiped. The demo client account is removed unless
-    demo logins are turned on for local testing.
-    """
-    if not os.path.exists(get_db_path()):
-        return
-    db = sqlite3.connect(get_db_path())
-    db.row_factory = sqlite3.Row
-    admin_password = os.environ.get("ADMIN_PASSWORD")
     if admin_password:
         db.execute(
             """INSERT INTO users (name, email, password_hash, role)
@@ -249,12 +250,23 @@ def ensure_admin_access():
             ("Melanie Kennon", ADMIN_EMAIL,
              generate_password_hash(admin_password)),
         )
-    if os.environ.get("ALLOW_DEMO_LOGINS") != "1":
+    else:
         db.execute(
-            "DELETE FROM users WHERE email = ?", (DEMO_CLIENT_EMAIL,)
+            "INSERT OR IGNORE INTO users (name, email, password_hash, role)"
+            " VALUES (?, ?, ?, 'admin')",
+            ("Melanie Kennon", ADMIN_EMAIL,
+             generate_password_hash(secrets.token_urlsafe(32))),
         )
+    if os.environ.get("ALLOW_DEMO_LOGINS") == "1":
+        db.execute(
+            "INSERT OR IGNORE INTO users (name, email, password_hash, role)"
+            " VALUES (?, ?, ?, 'client')",
+            ("Demo Client", DEMO_CLIENT_EMAIL,
+             generate_password_hash("client123")),
+        )
+    else:
+        db.execute("DELETE FROM users WHERE email = ?", (DEMO_CLIENT_EMAIL,))
     db.commit()
-    db.close()
 
 
 # ------------------------------------------------------------- helpers ----
@@ -297,6 +309,13 @@ def admin_required(f):
         return f(*args, **kwargs)
 
     return wrapped
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def clean_email(value):
+    return (value or "").strip().lower()
 
 
 def calc_total(package, extra_questions=0, word_doc=False):
@@ -344,6 +363,12 @@ def sitemap_xml():
     return Response("\n".join(lines), mimetype="application/xml")
 
 
+@app.route("/favicon.ico")
+def favicon():
+    return redirect(url_for("static",
+                            filename="images/stars-strings-and-cards-logo.png"))
+
+
 @app.route("/")
 def home():
     db = get_db()
@@ -379,7 +404,7 @@ def order(package_id):
     user = current_user()
     if request.method == "POST":
         name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip()
+        email = clean_email(request.form.get("email", ""))
         questions_text = request.form.get("questions_text", "").strip()
         birth_date = request.form.get("birth_date", "").strip()
         birth_time = request.form.get("birth_time", "").strip()
@@ -393,9 +418,13 @@ def order(package_id):
         except ValueError:
             extra_questions = 0
         extra_questions = max(0, extra_questions)
+        if package["kind"] != "pendulum":
+            extra_questions = 0
         word_doc = 1 if request.form.get("word_doc") == "yes" else 0
-        if not name or not email:
-            flash("Please fill in your name and email.")
+        if package.get("includes_word"):
+            word_doc = 0  # already included; never show or charge it twice
+        if not name or not EMAIL_RE.match(email):
+            flash("Please fill in your name and a real email address.")
             return redirect(url_for("order", package_id=package_id))
         if package["kind"] == "astrology" and not (
             birth_date and birth_place
@@ -411,6 +440,10 @@ def order(package_id):
             flash("Please write your question or questions.")
             return redirect(url_for("order", package_id=package_id))
         total = calc_total(package, extra_questions, bool(word_doc))
+        if total > 200:
+            # The Stripe Payment Link takes at most $200.00.
+            flash("That order is over $200, which is the most the payment page takes. Please take off some extra questions or place two orders.")
+            return redirect(url_for("order", package_id=package_id))
         db = get_db()
         cur = db.execute(
             """INSERT INTO orders
@@ -519,6 +552,9 @@ def order_status(order_id):
     if status not in ("pending", "paid", "complete"):
         abort(400)
     db = get_db()
+    if db.execute("SELECT id FROM orders WHERE id = ?",
+                  (order_id,)).fetchone() is None:
+        abort(404)
     db.execute(
         "UPDATE orders SET status = ? WHERE id = ?", (status, order_id)
     )
@@ -580,6 +616,9 @@ def order_document(order_id):
 @admin_required
 def review_approve(review_id):
     db = get_db()
+    if db.execute("SELECT id FROM reviews WHERE id = ?",
+                  (review_id,)).fetchone() is None:
+        abort(404)
     db.execute(
         "UPDATE reviews SET approved = 1 WHERE id = ?", (review_id,)
     )
@@ -592,6 +631,9 @@ def review_approve(review_id):
 @admin_required
 def review_reject(review_id):
     db = get_db()
+    if db.execute("SELECT id FROM reviews WHERE id = ?",
+                  (review_id,)).fetchone() is None:
+        abort(404)
     db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
     db.commit()
     flash("Review removed.")
@@ -601,13 +643,14 @@ def review_reject(review_id):
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        email = request.form.get("email", "").strip()
+        email = clean_email(request.form.get("email", ""))
         password = request.form.get("password", "")
         db = get_db()
         user = db.execute(
-            "SELECT * FROM users WHERE email = ?", (email,)
+            "SELECT * FROM users WHERE lower(email) = ?", (email,)
         ).fetchone()
         if user and check_password_hash(user["password_hash"], password):
+            session.clear()
             session["user_id"] = user["id"]
             flash("Logged in.")
             return redirect(url_for("home"))
@@ -619,19 +662,30 @@ def login():
 def register():
     if request.method == "POST":
         name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip()
+        email = clean_email(request.form.get("email", ""))
         password = request.form.get("password", "")
-        if not name or not email or not password:
-            flash("Please fill in everything.")
+        if not name or not EMAIL_RE.match(email) or not password:
+            flash("Please fill in everything, with a real email address.")
+            return redirect(url_for("register"))
+        if len(password) < 6:
+            flash("Please pick a password of at least 6 characters.")
             return redirect(url_for("register"))
         db = get_db()
+        # Check first (case-insensitive) so duplicates behave the same on
+        # SQLite and Turso, whose clients raise different error types.
+        if db.execute("SELECT id FROM users WHERE lower(email) = ?",
+                      (email,)).fetchone() is not None:
+            flash("That email is already signed up. Try logging in.")
+            return redirect(url_for("register"))
         try:
             db.execute(
                 "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
                 (name, email, generate_password_hash(password)),
             )
             db.commit()
-        except sqlite3.IntegrityError:
+        except Exception as exc:
+            if "unique" not in str(exc).lower():
+                raise
             flash("That email is already signed up. Try logging in.")
             return redirect(url_for("register"))
         flash("Signed up! Now log in.")
@@ -646,15 +700,8 @@ def logout():
     return redirect(url_for("home"))
 
 
-# Also seed on import, so the app works when run under gunicorn on a host
-# (where the __main__ block below never runs).
-if not os.path.exists(get_db_path()):
-    init_db()
-ensure_admin_access()
 
 
 if __name__ == "__main__":
-    if not os.path.exists(get_db_path()):
-        init_db()
-    ensure_admin_access()
+    # Tables are made on the first request (see get_db).
     app.run(debug=True)

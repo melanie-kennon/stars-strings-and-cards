@@ -5,3 +5,18 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn --bind 0.0.0.0:$PORT --timeout 120 app:app
+    envVars:
+      # All four values are set by Melanie in the Render dashboard
+      # (Environment). None of them is in this repo. sync: false means
+      # Render never overwrites a dashboard value from this file.
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      # The Turso database URL, like
+      # libsql://stars-strings-and-cards-melanie-kennon.aws-us-east-1.turso.io
+      - key: TURSO_DATABASE_URL
+        sync: false
+      # The Turso token (Read & Write). Secret -- dashboard only.
+      - key: TURSO_AUTH_TOKEN
+        sync: false
