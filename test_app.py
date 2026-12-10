@@ -222,6 +222,7 @@ class VeilBetweenTest(unittest.TestCase):
         res = self.client.get("/pay/1")
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"Pay now through Stripe", res.data)
+        self.assertIn(b"qr-pay.png", res.data)
         self.assertIn(b"type your exact total", res.data)
         self.assertIn(config.STRIPE_PAYMENT_LINK.encode(), res.data)
         self.assertIn(b"Total: $10", res.data)

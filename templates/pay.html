@@ -16,6 +16,8 @@
 <p>Tap the button to pay safely through Stripe.</p>
 <p>On the Stripe page, type your exact total of <strong>${{ order.total }}</strong> in the amount box. It starts at $5.00, so change it to match your total before you pay.</p>
 <a class="btn btn-success btn-lg" href="{{ stripe_link }}" target="_blank" rel="noopener">Pay now through Stripe</a>
+<p class="mt-3">Or scan to pay:</p>
+<p><img src="{{ url_for('static', filename='images/qr-pay.png') }}" alt="QR code — scan to pay through Stripe" width="180" style="height:auto"></p>
 {% else %}
 <div class="alert alert-warning">
   Payment setup is in progress — your order is saved and Melanie will send you a payment link.
