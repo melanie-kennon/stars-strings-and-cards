@@ -328,6 +328,14 @@ def calc_total(package, extra_questions=0, word_doc=False):
 
 
 # -------------------------------------------------------------- routes ----
+@app.route("/googled9f5c351498206b7.html")
+def google_site_verification():
+    # Google Search Console ownership file. Must stay in place.
+    return Response(
+        "google-site-verification: googled9f5c351498206b7.html",
+        mimetype="text/html")
+
+
 @app.route("/robots.txt")
 def robots_txt():
     # Lets search engines crawl the whole shop, and points them
