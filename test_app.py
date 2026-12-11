@@ -353,6 +353,16 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/order/999/document").status_code, 404)
         self.assertEqual(self.client.get("/favicon.ico").status_code, 302)
 
+    def test_facebook_share_photo_meta(self):
+        html = self.client.get("/").data
+        self.assertIn(b'property="og:image" content="https://stars-strings-and-cards.onrender.com/static/images/og-share.jpg"', html)
+        self.assertIn(b'property="og:image:width" content="1200"', html)
+        self.assertIn(b'property="og:image:height" content="630"', html)
+        self.assertIn(b'name="twitter:card" content="summary_large_image"', html)
+        img = self.client.get("/static/images/og-share.jpg")
+        self.assertEqual(img.status_code, 200)
+        self.assertEqual(img.mimetype, "image/jpeg")
+
     def test_init_db_never_wipes_data(self):
         self.client.post("/reviews", data={"name": "Keep", "stars": "5", "words": "Keep me"}, follow_redirects=True)
         with app.app_context():
