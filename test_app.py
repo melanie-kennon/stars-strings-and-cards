@@ -49,7 +49,7 @@ class VeilBetweenTest(unittest.TestCase):
         self.assertIn(b"not guaranteed predictions", res.data)
 
     def test_reading_pages_load(self):
-        for kind in ("pendulum", "tarot", "astrology"):
+        for kind in ("christmas", "pendulum", "tarot", "astrology"):
             res = self.client.get(f"/readings/{kind}")
             self.assertEqual(res.status_code, 200, kind)
         res = self.client.get("/readings/nope")
@@ -300,6 +300,7 @@ class VeilBetweenTest(unittest.TestCase):
         res = self.client.get("/sitemap.xml")
         self.assertEqual(res.status_code, 200)
         for path in (b"http://localhost/</loc>",
+                     b"http://localhost/readings/christmas</loc>",
                      b"http://localhost/readings/pendulum</loc>",
                      b"http://localhost/readings/tarot</loc>",
                      b"http://localhost/readings/astrology</loc>",
@@ -307,8 +308,8 @@ class VeilBetweenTest(unittest.TestCase):
                      b"http://localhost/register</loc>",
                      b"http://localhost/login</loc>"):
             self.assertIn(path, res.data)
-        # home + 3 reading kinds + reviews + register + log in
-        self.assertEqual(res.data.count(b"<url>"), 7)
+        # home + 4 reading kinds + reviews + register + log in
+        self.assertEqual(res.data.count(b"<url>"), 8)
 
     def test_email_case_insensitive_and_duplicate_blocked(self):
         self.client.post("/register", data={"name": "Case", "email": "Case@Person.COM", "password": "newpass123"}, follow_redirects=True)
@@ -362,6 +363,41 @@ class VeilBetweenTest(unittest.TestCase):
         img = self.client.get("/static/images/og-share.jpg")
         self.assertEqual(img.status_code, 200)
         self.assertEqual(img.mimetype, "image/jpeg")
+
+    def test_christmas_bundles_pages_totals_and_validation(self):
+        for path in ("/", "/readings/christmas"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, path)
+            for text in (b"Christmas Bundles", b"Stocking Stuffer", b"$19",
+                         b"Regular price $22", b"Christmas Cards", b"$38",
+                         b"Regular price $43", b"New Year Stars", b"$69",
+                         b"Regular price $82"):
+                self.assertIn(text, res.data, (path, text))
+        home = self.client.get("/").data
+        self.assertLess(home.index(b"Christmas Bundles"), home.index(b"Pendulum Readings"))
+        self.login("client@starsstringsandcards.com", "client123")
+        base = {"name": "Demo Client", "email": "client@starsstringsandcards.com",
+                "questions_text": "Pendulum questions and tarot question?"}
+        for package_id, price in (("christmas-stocking-stuffer", 19),
+                                  ("christmas-cards", 38)):
+            res = self.client.post(f"/order/{package_id}", data=base, follow_redirects=True)
+            self.assertIn(f"Total: ${price}".encode(), res.data, package_id)
+        # New Year Stars needs birth details as well as questions.
+        res = self.client.post("/order/christmas-new-year-stars", data=base, follow_redirects=True)
+        self.assertIn(b"birth date and birth place", res.data)
+        res = self.client.post("/order/christmas-new-year-stars",
+            data={**base, "questions_text": "", "birth_date": "1990-05-14",
+                  "birth_time": "08:30", "birth_place": "Eden, NC"},
+            follow_redirects=True)
+        self.assertIn(b"Please write your question", res.data)
+        form = self.client.get("/order/christmas-new-year-stars").data
+        for field in (b'name="birth_date"', b'name="birth_time"',
+                      b'name="birth_place"', b'name="questions_text"'):
+            self.assertIn(field, form)
+        res = self.client.post("/order/christmas-new-year-stars",
+            data={**base, "birth_date": "1990-05-14", "birth_time": "08:30",
+                  "birth_place": "Eden, NC"}, follow_redirects=True)
+        self.assertIn(b"Total: $69", res.data)
 
     def test_init_db_never_wipes_data(self):
         self.client.post("/reviews", data={"name": "Keep", "stars": "5", "words": "Keep me"}, follow_redirects=True)

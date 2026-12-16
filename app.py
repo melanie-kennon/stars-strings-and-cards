@@ -51,6 +51,24 @@ WORD_DOC_PRICE = 10
 
 # One place for every package. Prices approved by Melanie.
 PACKAGES = {
+    "christmas-stocking-stuffer": {
+        "id": "christmas-stocking-stuffer", "kind": "christmas",
+        "name": "Stocking Stuffer", "price": 19,
+        "desc": "3 pendulum questions + a single-card tarot reading. Regular price $22.",
+        "questions": 4,
+    },
+    "christmas-cards": {
+        "id": "christmas-cards", "kind": "christmas",
+        "name": "Christmas Cards", "price": 38,
+        "desc": "5 pendulum questions + a 3-card tarot spread. Regular price $43.",
+        "questions": 6,
+    },
+    "christmas-new-year-stars": {
+        "id": "christmas-new-year-stars", "kind": "christmas",
+        "name": "New Year Stars", "price": 69,
+        "desc": "A Year-Ahead chart + a 3-card tarot spread + 3 pendulum questions. Regular price $82.",
+        "questions": 4, "needs_birth": True,
+    },
     "pendulum-1": {
         "id": "pendulum-1", "kind": "pendulum",
         "name": "Pendulum — 1 Question", "price": 5,
@@ -132,6 +150,7 @@ PACKAGES = {
 }
 
 KINDS = {
+    "christmas": "Christmas Bundles",
     "pendulum": "Pendulum Readings",
     "tarot": "Tarot Readings",
     "astrology": "Astrology Charts",
@@ -434,7 +453,7 @@ def order(package_id):
         if not name or not EMAIL_RE.match(email):
             flash("Please fill in your name and a real email address.")
             return redirect(url_for("order", package_id=package_id))
-        if package["kind"] == "astrology" and not (
+        if (package["kind"] == "astrology" or package.get("needs_birth")) and not (
             birth_date and birth_place
         ):
             flash("For an astrology chart I need your birth date and birth place.")

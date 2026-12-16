@@ -13,7 +13,7 @@
     <label class="form-label">Your email</label>
     <input class="form-control" type="email" name="email" value="{{ user.email }}" required>
   </div>
-  {% if package.kind == 'astrology' %}
+  {% if package.kind == 'astrology' or package.needs_birth %}
   <div class="mb-3">
     <label class="form-label">Birth date</label>
     <input class="form-control" type="date" name="birth_date" required>
@@ -45,7 +45,8 @@
     <input class="form-control" type="text" name="partner_birth_place" placeholder="Eden, NC" required>
   </div>
   {% endif %}
-  {% else %}
+  {% endif %}
+  {% if package.kind != 'astrology' %}
   <div class="mb-3">
     <label class="form-label">Your question{% if package.questions > 1 %}s{% endif %}</label>
     <textarea class="form-control" name="questions_text" rows="4" placeholder="Write your question{% if package.questions > 1 %}s{% endif %} here..." required></textarea>
